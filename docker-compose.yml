@@ -1,0 +1,76 @@
+services:
+  # MySQL
+  database:
+    image: mysql:8.0
+    container_name: vb-tippjatek-db
+    restart: unless-stopped
+    command: --character-set-server=utf8mb4 --collation-server=utf8mb4_hungarian_ci
+    environment:
+      MYSQL_ROOT_PASSWORD: jelszo
+      MYSQL_DATABASE: vb_tippjatek
+    ports:
+      - "3306:3306"
+    volumes:
+      - db-data:/var/lib/mysql
+      - ./backend/vb_tippjatek.sql:/docker-entrypoint-initdb.d/init.sql
+    networks:
+      - vb-network
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Backend
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: vb-tippjatek-backend
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      DB_HOST: database
+      DB_USER: root
+      DB_PASSWORD: jelszo
+      DATABASE: vb_tippjatek
+      JWT_SECRET: tippjatek_secret_key_123
+      PREDICTION_DEADLINE_HOURS: 1
+    volumes:
+      - ./backend:/app
+      - /app/node_modules
+    depends_on:
+      database:
+        condition: service_healthy
+    networks:
+      - vb-network
+    command: npm run dev
+
+  # Frontend
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: vb-tippjatek-frontend
+    restart: unless-stopped
+    ports:
+      - "5173:5173"
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules
+    depends_on:
+      - backend
+    networks:
+      - vb-network
+    environment:
+      - VITE_API_URL=http://localhost:3000
+    command: npm run dev -- --host
+
+volumes:
+  db-data:
+    driver: local
+
+networks:
+  vb-network:
+    driver: bridge
