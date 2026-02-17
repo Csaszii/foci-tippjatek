@@ -4,6 +4,7 @@ import { getMatches, addMatch as addMatchApi, updateScore as updateScoreApi } fr
 import { submitPrediction, getMyPredictions } from "./services/predictionService";
 import { getLeaderboard } from "./services/leaderboardService";
 import { getUsers } from "./services/userService";
+import socket from "./services/socket";
 
 // Zászlók - flagcdn.com SVG képek (country code alapján)
 const FLAG_CODES = {
@@ -254,16 +255,35 @@ export default function App() {
     try { setUsers(await getUsers()); } catch {}
   };
 
-  // Polling – frissít minden 3 mp-ben
+// Socket.io real-time + polling fallback
   useEffect(() => {
     if (!currentUser || page !== "app") return;
     fetchAll();
     if (currentUser.isAdmin) fetchUsers_();
+
+    // Polling fallback – 10 mp
     pollingRef.current = setInterval(() => {
       fetchAll();
       if (currentUser.isAdmin) fetchUsers_();
-    }, 3000);
-    return () => clearInterval(pollingRef.current);
+    }, 10000);
+
+    // Socket.io – azonnali frissítés gólnál
+    const handleLeaderboardUpdate = (data) => {
+      setRankings(data.rankings);
+      setPlayerCount(data.playerCount);
+    };
+    const handleMatchesUpdate = (data) => {
+      setMatches(data);
+    };
+
+    socket.on("leaderboard:update", handleLeaderboardUpdate);
+    socket.on("matches:update", handleMatchesUpdate);
+
+    return () => {
+      clearInterval(pollingRef.current);
+      socket.off("leaderboard:update", handleLeaderboardUpdate);
+      socket.off("matches:update", handleMatchesUpdate);
+    };
   }, [currentUser, page]);
 
   /* ── auth ─────────────────────────────────── */

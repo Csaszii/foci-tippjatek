@@ -1,5 +1,12 @@
 import mysql from "mysql2/promise"
 import config from "../config/config"
+import { computeLeaderboard } from "../utils/leaderboardCalc"
+
+// Socket.io referencia
+let io: any = null
+export function setMatchSocketIO(socketIO: any) {
+  io = socketIO
+}
 
 // Összes meccs lekérése
 export const getMatches = async (_req: any, res: any) => {
@@ -43,7 +50,7 @@ export const addMatch = async (req: any, res: any) => {
   }
 }
 
-// Eredmény frissítés (admin)
+// Eredmény frissítés (admin) + Socket.io broadcast
 export const updateScore = async (req: any, res: any) => {
   const { score1, score2, is_live } = req.body
   const { id } = req.params
@@ -54,7 +61,26 @@ export const updateScore = async (req: any, res: any) => {
       `UPDATE matches_ SET score1 = ?, score2 = ?, is_live = ? WHERE match_id = ?`,
       [score1 ?? null, score2 ?? null, is_live ? 1 : 0, id]
     )
+
     res.status(200).send({ success: true })
+
+    // Broadcast: ranglista + meccsek frissítése
+    try {
+      const leaderboard = await computeLeaderboard()
+
+      const [matches] = await connection.query(
+        `SELECT match_id, group_name, team1, team2, match_date, stage, score1, score2, is_live
+         FROM matches_ ORDER BY match_date`
+      )
+
+      if (io) {
+        io.emit("leaderboard:update", leaderboard)
+        io.emit("matches:update", matches)
+        console.log(`📡 Broadcast (meccs #${id}: ${score1}-${score2})`)
+      }
+    } catch (e) {
+      console.error("Broadcast hiba:", e)
+    }
   } catch (e) {
     console.error(e)
     res.status(500).send({ error: "Szerver hiba eredmény frissítésekor!" })

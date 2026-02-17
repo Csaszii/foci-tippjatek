@@ -37,6 +37,7 @@ services:
       DATABASE: vb_tippjatek
       JWT_SECRET: tippjatek_secret_key_123
       PREDICTION_DEADLINE_HOURS: 1
+      FOOTBALL_API_KEY: "3fba550434f238d9b671801cdc0a1863"
     volumes:
       - ./backend:/app
       - /app/node_modules
